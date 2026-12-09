@@ -39,6 +39,9 @@ Implemented and tested locally, not yet published to GitHub:
 4. Unit and browser smoke tests pass. Record commands and outcomes.
 5. Preserve local work and review source before public push.
 
+## Reference docs
+- `nine-authority-overview.md`: what Nine Authority is, its brand, products, order loop, rules and the work done so far (public and sanitized; private details stay outside this repo).
+
 ## Handoff format
 Sprint ID | Owner | Objective | Scope | Branch and commit | Completed tasks | Test evidence | Blockers | Next actions | Open decisions.
 

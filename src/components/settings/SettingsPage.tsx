@@ -1992,6 +1992,7 @@ export function SettingsPage() {
 
         {/* ── General tab ──────────────────────────────── */}
         {tab === 'general' && (<>
+          <Section title="Brand profiles"><a className="underline" href="/brands/index.html">Open brand profiles</a></Section>
           <Section title="LU Cloud Account" defaultOpen>
             <AccountPanel />
             {/* Local-mode discovery layer (2.5.8): the locked Create tabs +

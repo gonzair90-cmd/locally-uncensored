@@ -36,7 +36,7 @@ Brand line: *Own Your Position. Own Your Identity. Own Your Authority.*
 - **Bundles per player**: jersey only; jersey plus cap with a flat embroidered logo; jersey plus cap with a raised 3D puff logo ("pro look"). Bundles cost less than buying the cap separately.
 - **Cap only** option for coaches, siblings and extras. Youth caps are adjustable, one size, matched to team colours and logo.
 - **Collared lines** (two-button and full-button) are designed but on hold until final images are ready.
-- **Softball and baseball pants** (full length or knicker, side stripe), and **game socks** in several styles.
+- **Softball and baseball pants** (full length or knicker, side piping), and **game socks** in several styles.
 - **Soccer kits** (home kit with sublimated side blades and textured body).
 - Client-facing price sheets show packages and per-player totals only.
 
@@ -57,7 +57,7 @@ Brand line: *Own Your Position. Own Your Identity. Own Your Authority.*
 ## 5. Rules the studio must follow
 
 - **Never name the supplier, manufacturer or factory** on anything client-facing.
-- Never show wholesale costs, product codes, fabric brand names, rush tiers or internal timelines to clients.
+- Never show private purchase costs, product codes, fabric brand names, rush tiers or internal timelines to clients.
 - Pro-style example looks appear only in private, client-board views, never on public pages.
 - Leagues supply their own official shoulder patch; leave sleeve space clear.
 - No real youth data in demos. No secrets or keys in frontend code.

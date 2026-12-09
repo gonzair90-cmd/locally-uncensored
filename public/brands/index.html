@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Brand profiles · Studio</title><link rel="stylesheet" href="./style.css"></head>
+<body><main><a href="/">← Studio</a><h1>Brand profiles</h1><p>Saved in this browser on this Mac.</p>
+<nav aria-label="Workspace tools"><a href="./dashboard.html">Workspace dashboard</a> · <a href="./quote.html">Wholesale quote</a> · <a href="./campaigns.html">Campaign calendar</a> · <a href="./production.html?view=asset">Asset library</a> · <a href="./production.html?view=order">Production orders</a></nav><div class="layout"><section aria-label="Saved profiles"><button id="new">New profile</button><ul id="profiles"></ul></section>
+<form><h2 id="heading">New profile</h2><label>Brand name<input name="name" required maxlength="100"></label>
+<label>Palette<input name="palette" placeholder="#224466, #FFFFFF" maxlength="160"></label>
+<label>Tone<textarea name="tone" rows="3" maxlength="800"></textarea></label>
+<label>Logo reference<input name="logo" placeholder="Filename or local reference" maxlength="300"></label>
+<div class="actions"><button type="submit">Save profile</button><button id="remove" type="button" hidden>Delete profile</button></div>
+</form></div><p id="status" role="status"></p></main><script type="module" src="./app.mjs"></script></body></html>

@@ -306,6 +306,7 @@ export function Onboarding() {
             >
               Get Started <ArrowRight size={14} />
             </button>
+            <a href="/brands/index.html" className="text-xs underline">Brand profiles</a>
           </motion.div>
         )}
 

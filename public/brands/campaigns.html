@@ -1,0 +1,5 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Campaign calendar · Studio</title><link rel="stylesheet" href="./style.css"></head>
+<body><main><a href="./index.html">← Brand profiles</a><h1>Campaign calendar</h1><p>Plan content by date. Drafts stay in this browser.</p>
+<div class="layout"><section aria-label="Calendar"><button id="new">New draft</button><ul id="calendar"></ul></section>
+<form><label>Brand profile<select name="brand" required></select></label><label>Planned date<input type="date" name="date" required></label><label>Title<input name="title" maxlength="160" required></label><label>Content draft<textarea name="body" rows="6" maxlength="10000"></textarea></label><button type="submit">Save draft</button> <button type="button" id="delete" hidden>Delete draft</button></form></div><p role="status"></p>
+<script type="module" src="./campaigns.mjs"></script></main></body></html>

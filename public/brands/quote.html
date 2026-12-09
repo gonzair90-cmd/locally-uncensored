@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wholesale quote · Studio</title><link rel="stylesheet" href="./style.css"></head>
+<body><main><a href="./index.html">← Brand profiles</a><h1>Wholesale quote</h1><p>Estimate one order in US currency. Shipping applies once to the whole order.</p>
+<form><label>Item name<input name="item" maxlength="120" required></label>
+<label>Unit cost ($)<input name="cost" inputmode="decimal" required></label>
+<label>Decoration per unit ($)<input name="decoration" inputmode="decimal" value="0" required></label>
+<label>Shipping per order ($)<input name="shipping" inputmode="decimal" value="0" required></label>
+<label>Quantity<input name="quantity" type="number" min="1" step="1" required></label>
+<label>Desired gross margin (%)<input name="margin" inputmode="decimal" required></label>
+<button type="submit">Calculate quote</button></form>
+<section aria-live="polite"><p id="error"></p><div id="result" hidden><h2 id="item"></h2><dl><dt>Unit selling price</dt><dd id="price"></dd><dt>Order total</dt><dd id="total"></dd><dt>Gross profit</dt><dd id="profit"></dd></dl></div></section>
+<script type="module" src="./quote-ui.mjs"></script></main></body></html>

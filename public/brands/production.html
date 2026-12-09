@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Production workspace</title><link rel="stylesheet" href="./style.css"></head>
+<body><main><a href="./index.html">← Brand profiles</a><h1></h1><nav aria-label="Production tools"><a href="?view=asset">Asset library</a> · <a href="?view=order">Production orders</a></nav>
+<div class="layout"><section aria-label="Saved records"><button id="new" type="button">New record</button><div id="board"></div></section>
+<form><label>Brand profile<select name="brand" required></select></label><label>Name<input name="title" maxlength="150" required></label>
+<label>Local reference<input name="reference" maxlength="350" placeholder="Filename or project reference"></label><label>Status<select name="status" aria-label="Status"></select></label>
+<label>Due date<input type="date" name="date" required></label><label id="count">Order quantity<input type="number" name="quantity" min="1" step="1"></label><label>Notes<textarea name="notes" maxlength="5000" rows="3"></textarea></label>
+<button type="submit">Save record</button> <button type="button" id="delete" hidden>Delete record</button></form></div><p role="status"></p><script type="module" src="./production-ui.mjs"></script></main></body></html>

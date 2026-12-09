@@ -40,8 +40,12 @@ Out of scope (moved to later sprints): dashboard, SEO planning and backup/import
 - [x] Feature branch created from `nine-authority-studio`.
 - [x] Private-data guard with 4 tests; `studio-private/` git-ignored (A10).
 - [x] Studio helper tests: 7 of 7 pass with Node 22 (A5).
-- [ ] Upstream dependency install, then A3, A4, A6, A7 baseline in the cloud workspace.
-- [ ] iMac reconciliation (A1, A2, A9): needs the iMac checkout.
+- [x] Upstream dependencies installed in the cloud workspace; type check passes (A3).
+- [x] Upstream unit suite: 28733 pass; the one failure (wording scan on the guard) is fixed. `ssrf-fetch` suite needs IPv6 loopback, which the cloud sandbox lacks (A4 baseline).
+- [ ] Production build and browser check (A6, A7).
+- [ ] iMac reconciliation (A1, A2, A9): the iMac cannot be reached; the owner chose to rebuild from GitHub code and reconcile the iMac modules later.
+
+Status: PAUSED 2026-12-09 at the owner's request. See the sprint log in `handoff/README.md` for the resume steps.
 - [ ] Handoff entry finalized with commit hashes (A11).
 
 ## Classification table for the iMac reconciliation

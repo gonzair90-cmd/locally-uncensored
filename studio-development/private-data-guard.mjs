@@ -28,7 +28,7 @@ export const SECRET_CONTENT_RULES = [
   { id: 'openai-style-key', re: /\bsk-(?!ant-)(proj-)?[A-Za-z0-9_-]{32,}\b/ },
   { id: 'anthropic-key', re: /\bsk-ant-[A-Za-z0-9_-]{32,}\b/ },
   { id: 'aws-access-key', re: /\bAKIA[0-9A-Z]{16}\b/ },
-  { id: 'stripe-live-key', re: /\b(sk|rk)_live_[A-Za-z0-9]{20,}\b/ },
+  { id: 'payment-live-key', re: /\b(sk|rk)_live_[A-Za-z0-9]{20,}\b/ },
   { id: 'google-api-key', re: /\bAIza[0-9A-Za-z_-]{35}\b/ },
   { id: 'slack-token', re: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/ },
 ];

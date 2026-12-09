@@ -43,3 +43,11 @@ Implemented and tested locally, not yet published to GitHub:
 Sprint ID | Owner | Objective | Scope | Branch and commit | Completed tasks | Test evidence | Blockers | Next actions | Open decisions.
 
 Mark work done only when verified. Coordinate changes through this folder and feature branches. Never claim native inference or publishing without end-to-end tests.
+
+## Sprint log
+
+Sprint ID | Owner | Objective | Scope | Branch and commit | Completed tasks | Test evidence | Blockers | Next actions | Open decisions
+--- | --- | --- | --- | --- | --- | --- | --- | --- | ---
+S1 Stabilize | Ava | Reconcile the iMac checkout and Milestone 1 modules into one reviewed, tested branch | See `studio-development/sprints/sprint-1-stabilize.md` | `sprint-1-stabilize` (see git log) | Branch created; private-data guard and tests; `studio-private/` ignored; acceptance criteria A1 to A11 written | `node --test studio-development/*.test.mjs`: 7 pass, 0 fail (Node 22). Guard on this branch: 0 findings | Milestone 1 source exists only on the iMac; upstream npm install not yet approved in the cloud workspace | Athena or the owner: push the iMac's Milestone 1 changes to a branch (for example `imac-milestone-1`), or share `git status` and `git diff --stat`, so Ava can reconcile | Where local business data should live on the iMac (`studio-private/` inside the checkout, or a folder outside it)
+
+Roadmap after Sprint 1: S2 revenue workflow (inquiry to fulfillment, with dashboard and backup/import), S3 marketing (content plans, SEO, calendars, captions, analytics; manual export), S4 creative production (import, mockups, background removal, vectorization, print export; graceful without a model).

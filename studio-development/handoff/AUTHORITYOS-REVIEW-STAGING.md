@@ -1,0 +1,11 @@
+# Ava handoff: managed sign-in and private media staging candidate
+
+The original studio is static and owner-only. Do not migrate that site or widen its audience for this pilot. This Worker candidate is a read-only transport for synthetic staging proofs, not a deployment or a replacement for the local two-reviewer decision pilot. No hosted resources were enabled and no account or customer invitations sent.
+
+- Use Sites-managed sign-in. Bind an independently verified stable per-site subject to each synthetic grant. Never use email, a request body, or a service access bearer as identity. Verify that the deployed gateway strips user-supplied identity headers and there is no direct Worker bypass before enabling this code; local tests deliberately simulate gateway headers.
+- Use dedicated private D1 and R2 bindings for staging. Split the schema into two ordered one-statement migrations. Deploy only to a separately approved test site and leave PROOF_STAGING_ENABLED unset until gateway and access checks pass. The account allowlist and synthetic data seeding must be verified separately; the flag itself does not enforce that data is fictional. Do not enable public bucket access or cache protected responses.
+- Gate each DB read by subject, job, grant, revision, expiry and revocation. Check the PNG digest against the proof snapshot and recheck authorization after object I/O. Only use sanitized previews, never the raw upload. Never put review grants in URLs or logs.
+- This slice implements no grant issuance, hosted decision writes, browser flow, resource setup, or rollout. Keep the same tested decision semantics and implement an atomic D1 write before allowing hosted approvals. Confirm the two designated fictional reviewer accounts can be allowed privately. Then run real sign-in, cross-job, stale proof, revocation, and anonymous checks against the deployed gateway before any customer use.
+
+Test with Node 24+: node --test proof-review-staging-worker.test.mjs.
+Eight adapter checks passed with SQLite SQL and a simulated object store. The previous local HTTPS pilot and policy suite also passed 19 checks. This does not verify hosted identity headers, network access, or provisioned storage.

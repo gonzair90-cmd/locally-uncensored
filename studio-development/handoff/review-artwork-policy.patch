@@ -1,0 +1,25 @@
+--- a/studio-development/handoff/review-policy.mjs
++++ b/studio-development/handoff/review-policy.mjs
+@@ -11,7 +11,7 @@
+ const roles=new Set(['jerseys','hats','polos','shirts']);
+ 
+ // A renderer must display these strings as text. Never put owner data in a display field.
+-// Binary artwork is deliberately not served by this local policy experiment.
++// Artwork hashes refer to approved preview bytes, never to original uploads.
+ export function reviewerSnapshot(raw){
+  const title=text(raw?.title,80);
+  if(!title||!Array.isArray(raw?.lines)||raw.lines.length<1||raw.lines.length>4)throw Error('Supply a proof title and garment lines.');
+@@ -19,7 +19,12 @@
+  const lines=raw.lines.map(line=>{
+   if(!roles.has(line?.key)||seen.has(line.key)||!Number.isInteger(line.qty)||line.qty<1||line.qty>9999)throw Error('Use a valid and unique garment line.');
+   seen.add(line.key);
+-  return {key:line.key,qty:line.qty,color:text(line.color,32),trim:text(line.trim,40),finish:text(line.finish,40),closure:text(line.closure,30)};
++  const garment={key:line.key,qty:line.qty,color:text(line.color,32),trim:text(line.trim,40),finish:text(line.finish,40),closure:text(line.closure,30)};
++  if(line.artworkDigest!==undefined){
++   if(typeof line.artworkDigest!=='string'||!/^[a-f0-9]{64}$/.test(line.artworkDigest))throw Error('Use a verified artwork digest.');
++   garment.artworkDigest=line.artworkDigest;
++  }
++  return garment;
+  });
+  return {title,lines};
+ }

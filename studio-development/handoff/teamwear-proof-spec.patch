@@ -1,0 +1,225 @@
+diff --git a/dist/athena-execution-core.mjs b/dist/athena-execution-core.mjs
+index f39d1c2..5f3b017 100644
+--- a/dist/athena-execution-core.mjs
++++ b/dist/athena-execution-core.mjs
+@@ -1,4 +1,5 @@
+ import {buildProposal,scanBrief,rateCard,mentionedProducts} from './apex-core.mjs';
++import {teamwearSpec} from './teamwear-proof-spec.mjs';
+ import {quoteCandidate} from './pricing-handoff.mjs';
+ import {ticket,advance} from './requests-core.mjs';
+ export const RUN_SAMPLE='Customer: Summit Ridge Construction (sample)\nPrepare 25 embroidered polos, 50 branded shirts and 20 custom hats. Royal and white. Left-chest logos on polos and shirts.';
+@@ -51,7 +52,9 @@ export function prepareRun({raw,id,now=new Date()}){
+   issueFields:[...new Set([...unclear,...(issueFields||[])])]
+  };
+  const draft=result.document;
+- return {...result,document:{...draft,id,revision:1}};
++ const {spec,invalid}=teamwearSpec(raw,draft.lines);
++ if(invalid.length)return {issues:['Check the teamwear details. Use a short color name and one of the listed finishes.'],issueFields:invalid};
++ return {...result,document:{...draft,id,revision:1,...(Object.keys(spec).length?{teamwearSpec:spec}:{})}};
+ }
+ export function makeRunTicket(summary,id,now=new Date(),document=null){
+  const when=now.toISOString();
+diff --git a/dist/athena-execution.mjs b/dist/athena-execution.mjs
+index bf748d1..7be9cd2 100644
+--- a/dist/athena-execution.mjs
++++ b/dist/athena-execution.mjs
+@@ -1,3 +1,4 @@
++import {teamwearLabels} from './teamwear-proof-spec.mjs';
+ import {readSampleQuoteHandoff} from './athena-quote-handoff.mjs';
+ import {proposalCoreState} from './athena-core-state.mjs';
+ import {proofProgress,readProofDraft} from './linked-proof-store.mjs';
+@@ -48,7 +49,7 @@ function map(values){
+  }
+ }
+ function fields(values){
+- for(const input of $('details').querySelectorAll('input[name]'))input.value=values[input.name]??'';
++ for(const input of $('details').querySelectorAll('input[name],select[name]'))input.value=values[input.name]??'';
+ }
+ const quoteFields=[...$('other-fields').querySelectorAll('label')];
+ function show(){
+@@ -64,7 +65,7 @@ function show(){
+ 
+  map({intake:'Ticket saved',scope:quantities?'Quantities read':'Needs item counts',draft:draft?'Draft ready':'Needs details',review:approved?'Approved internally':draft?'Waiting for your review':'Not started',prep:staged?'Draft packet ready':approved?'Waiting for sample acceptance':'Waiting for approval'});
+  $('summary').textContent=draft?draft.client+' · '+formatMoney(draft.total)+' sample total':summary.client+' · No final total yet.';
+- const lineLabels=draft?draft.lines.map(l=>l.qty+' × '+l.name+' · '+formatMoney(l.total)):confirmedCounts.map(key=>current.raw[key]+' × '+rateCard[key].name+' (from your draft)');
++ const lineLabels=draft?draft.lines.map(l=>[l.qty+' × '+l.name+' · '+formatMoney(l.total),...teamwearLabels(l.key,draft.teamwearSpec)].join(' · ')):confirmedCounts.map(key=>current.raw[key]+' × '+rateCard[key].name+' (from your draft)');
+  $('items').replaceChildren(...lineLabels.map(line=>el('li',line)));
+  $('gaps').replaceChildren(...issues.map(x=>el('li',x)));$('gaps').hidden=!issues.length;
+  $('download').hidden=$('download').disabled=!draft;
+@@ -75,10 +76,13 @@ function show(){
+  $('save').hidden=!!draft||!!approved;
+  $('save').textContent='Update this draft';
+  for(const label of quoteFields){
+-  const field=label.querySelector('input').name;
++  const field=label.querySelector('input,select').name;
+   const required=!draft&&!approved&&issueFields.includes(field);
+-  label.hidden=field==='jerseyUnit'&&!required&&!Number(current.raw.jerseys);
+-  const slot=$(required?'required-fields':'other-fields');
++  const populated=count=>/^[1-9]\d{0,3}$/.test(String(current.raw[count]??''));
++  const jerseySpec=['jerseyColor','jerseyTrim'].includes(field),capSpec=['capFinish','capClosure'].includes(field);
++  const onJersey=jerseySpec&&populated('jerseys'),onCap=capSpec&&(populated('hats')||issueFields.includes('hats'));
++  label.hidden=!required&&((field==='jerseyUnit'&&!populated('jerseys'))||(jerseySpec&&!onJersey)||(capSpec&&!onCap));
++  const slot=$(required||(!draft&&!approved&&(onJersey||onCap))?'required-fields':'other-fields');
+   slot.append(label);
+  }
+ 
+@@ -122,7 +126,7 @@ async function run(isSample=false){
+    openSaved(state.value);
+    status('Reopened the existing sample proposal. No duplicate ticket was created.');
+   }else{
+-   current={summary,record,raw,draft,issues,issueFields,approved:null};
++   current={summary,record:state.value,raw,draft,issues,issueFields,approved:null};
+    fields(raw);show();
+    status(draft?'Ticket and proposal prepared. Review the sample total, then approve or download it.':'Ticket saved. Review the quantities and enter only the missing details below.');
+   }
+diff --git a/dist/athena-proof-core.mjs b/dist/athena-proof-core.mjs
+index adfc657..c321562 100644
+--- a/dist/athena-proof-core.mjs
++++ b/dist/athena-proof-core.mjs
+@@ -1,3 +1,4 @@
++import {teamwearLabels} from './teamwear-proof-spec.mjs';
+ import {rateCard} from './apex-core.mjs';
+ import {makePdf,clean} from './proof-pdf.mjs';
+ const ticketId=/^NA-[0-9A-F]{8}$/;
+@@ -14,11 +15,11 @@ export function proofRoute(hash){
+ export function proofScope(rows,{id,revision}){
+  const row=rows.find(r=>r.id===id), q=row?.athenaRun?.approved;
+  if(!q||q.id!==id||q.revision!==revision||q.scope!=='sandbox'||!Number.isFinite(Date.parse(q.approvedAt)))throw Error('This approved proposal revision is not available in this browser. Reopen the job from Request Desk.');
+- if(!Array.isArray(q.lines)||q.lines.length<1||q.lines.length>3)throw Error('No valid apparel lines on this proposal.');
++ if(!Array.isArray(q.lines)||q.lines.length<1||q.lines.length>Object.keys(rateCard).length)throw Error('No valid apparel lines on this proposal.');
+  const seen=new Set();
+  const lines=q.lines.map(({key,name,method,qty})=>{
+   if(!Object.hasOwn(rateCard,key)||seen.has(key)||name!==rateCard[key].name||method!==rateCard[key].method||!Number.isSafeInteger(qty)||qty<1||qty>9999)throw Error('An apparel line is invalid. Review the proposal before making a proof.');
+-  seen.add(key);return {key,name,method,qty};
++  seen.add(key);const details=teamwearLabels(key,q.teamwearSpec);return {key,name,method,qty,...(details.length?{details}:{})};
+  });
+  return {id,revision,client:clean(q.client).slice(0,64)||'Sample apparel project',lines};
+ }
+@@ -32,7 +33,8 @@ export function apparelProof(scope,art={},notes={},sample={}){
+   text(38,69,name,26,'#ffffff',true);
+   text(38,93,scope.client,10,'#ffffff');
+   text(38,114,scope.id+'  |  PROPOSAL REV '+scope.revision,9,ice,true);
+-  text(38,172,qty+' units  /  '+method,13,blue,true);
++  text(38,164,qty+' units  /  '+method,13,blue,true);
++  if(line.details?.length)text(38,184,line.details.join('  /  '),10,quiet,true);
+   rect(38,198,536,324,'#edf3fa');rect(47,206,518,307,'#ffffff');
+   if(art[key])image(key,52,210,508,299);
+   else text(62,365,'Artwork not attached for this item.',12,quiet);
+diff --git a/dist/athena-proof-entry.mjs b/dist/athena-proof-entry.mjs
+index de21321..419dfce 100644
+--- a/dist/athena-proof-entry.mjs
++++ b/dist/athena-proof-entry.mjs
+@@ -57,6 +57,7 @@ function start(route){
+    try{await applyImage(key,f)}catch{}
+   };
+   row.append(e('h2',{textContent:name}),e('p',{textContent:qty+' units · '+method}),fileLabel,file,preview,caption,clear,noteLabel,note);
++  if(line.details?.length)row.insertBefore(e('p',{textContent:line.details.join(' · ')}),fileLabel);
+   note.addEventListener('input',touched);notes[key]=note;inputs.set(key,{preview,caption,clear});rows.append(row);
+  }
+  async function applyImage(key,blob,source=''){
+diff --git a/dist/index.html b/dist/index.html
+index 98718c6..927e31f 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -77,6 +77,10 @@ main{max-width:1232px;padding:24px 26px}.hero{display:grid;grid-template-columns
+ <label>Custom jerseys<input name="jerseys" type="number" min="0" max="9999"></label>
+ <label>Reviewed jersey price per unit ($)<input name="jerseyUnit" inputmode="decimal" maxlength="8"></label>
+ <label>Custom hats<input name="hats" type="number" min="0" max="9999"></label>
++<label>Jersey color<input name="jerseyColor" maxlength="32" placeholder="e.g. Royal blue"></label>
++<label>Jersey trim<select name="jerseyTrim"><option value="">Not specified</option><option>Team-color trim</option><option>Plain / no trim</option></select></label>
++<label>Cap logo finish<select name="capFinish"><option value="">Not specified</option><option>Flat embroidery</option><option>3D puff embroidery</option></select></label>
++<label>Cap closure<select name="capClosure"><option value="">Not specified</option><option>Hook-and-loop</option><option>Snapback</option><option>Buckle</option><option>Fitted</option></select></label>
+ <label>Sample tax ($)<input name="tax" inputmode="decimal" maxlength="8"></label>
+ <label>Sample shipping ($)<input name="shipping" inputmode="decimal" maxlength="8"></label>
+ <label>Draft valid through<input name="expires" type="date"></label>
+diff --git a/dist/obsidian-rail.css b/dist/obsidian-rail.css
+index 32d9b20..1738df0 100644
+--- a/dist/obsidian-rail.css
++++ b/dist/obsidian-rail.css
+@@ -104,3 +104,4 @@ html[data-authority-theme] body[data-studio-page="halftone"] main .finish-swatch
+ 
+ /* Keep intake next action in view and reveal progress only on demand. */
+ #ax-status{color:var(--apex-sub);margin:.6rem 0 .45rem;font-size:.9rem}.athena-execute summary{color:var(--m-accent);cursor:pointer;font-weight:700}.ax-states ol{margin:.6rem 0}.ax-states>a{display:inline-block;margin-top:.4rem}#ax-start{min-height:46px}@media(max-width:480px){#ax-start{width:100%}}
++.athena-execute .ax-fields select{display:block;width:100%;min-height:44px;box-sizing:border-box;border:1px solid var(--apex-stroke);border-radius:6px;background:var(--apex-rail-bg);color:var(--apex-txt);padding:.5rem;margin:.2rem 0 .4rem;font:inherit}
+diff --git a/dist/teamwear-proof-spec.mjs b/dist/teamwear-proof-spec.mjs
+new file mode 100644
+index 0000000..a703257
+--- /dev/null
++++ b/dist/teamwear-proof-spec.mjs
+@@ -0,0 +1,24 @@
++const parts=Object.freeze({
++ jerseys:Object.freeze([['jerseyColor','Color',null],['jerseyTrim','Trim',['Team-color trim','Plain / no trim']]]),
++ hats:Object.freeze([['capFinish','Logo finish',['Flat embroidery','3D puff embroidery']],['capClosure','Closure',['Hook-and-loop','Snapback','Buckle','Fitted']]])
++});
++const cleanColor=value=>{
++ const color=typeof value==='string'?value.trim().replace(/ +/g,' '):'';
++ return /^[\p{L}\p{N}][\p{L}\p{N} /#-]{0,31}$/u.test(color)?color:'';
++};
++export function teamwearSpec(raw,lines){
++ const out={},invalid=[];
++ for(const {key} of lines){
++  for(const [field,,options] of parts[key]??[]){
++   if(raw[field]==null||raw[field]==='')continue;
++   const value=options?(options.includes(raw[field])?raw[field]:''):cleanColor(raw[field]);
++   if(value)out[field]=value;
++   else invalid.push(field);
++  }
++ }
++ return {spec:out,invalid};
++}
++export function teamwearLabels(key,spec){
++ const checked=teamwearSpec(spec??{},[{key}]).spec;
++ return (parts[key]??[]).filter(([field])=>checked[field]).map(([field,label])=>label+': '+checked[field]);
++}
+diff --git a/tests/athena-execution.test.mjs b/tests/athena-execution.test.mjs
+index 9455d84..4207e21 100644
+--- a/tests/athena-execution.test.mjs
++++ b/tests/athena-execution.test.mjs
+@@ -86,3 +86,9 @@ test('resume fills the missing jersey count only in legacy unpriced drafts',asyn
+  assert.equal(reopenIntake({raw:{...raw,jerseys:'0'}}).jerseys,'0');
+  assert.equal(reopenIntake({raw:{...raw,intakeVersion:2}}).jerseys,undefined);
+ });
++
++test('fresh draft uses the persisted record to compare later edits',async()=>{
++ const source=await (await import('node:fs/promises')).readFile(new URL('../dist/athena-execution.mjs',import.meta.url),'utf8');
++ assert.match(source,/current=\{summary,record:state\.value,raw,draft,issues,issueFields,approved:null\}/);
++ assert.match(source,/JSON\.stringify\(issued\.record\.athenaRun\.raw\)/);
++});
+diff --git a/tests/athena-proof-link.test.mjs b/tests/athena-proof-link.test.mjs
+index 3df6bb9..c6c35f0 100644
+--- a/tests/athena-proof-link.test.mjs
++++ b/tests/athena-proof-link.test.mjs
+@@ -29,3 +29,33 @@ test('scope-only PDF embeds real art and labels missing art, never copying price
+  for(const text of ['%PDF-1.4','/Count 3','/polos Do','25 units / Left-chest embroidery','50 units / DTF print','20 units / Front embroidery','Artwork not attached for this item.','Align with left chest.','PROPOSAL REV 1','SANDBOX / CONCEPT ONLY'])assert.ok(pdf.includes(text),text);
+  for(const bad of ['$2,315','231500','Unit price','DRAFT QUOTE / NOT ISSUED'])assert.ok(!pdf.includes(bad),bad);
+ });
++
++test('the exact approved teamwear revision carries reviewed specifications but not pricing into the proof',async()=>{
++ const input='Prepare 24 blue pullovers and 12 caps. Make a proof and a quote.';
++ const raw={...startingInputs(summarizeBrief(input),now),jerseyUnit:'19.25',tax:'0',shipping:'0',jerseyColor:'Royal blue',jerseyTrim:'Team-color trim',capFinish:'Flat embroidery',capClosure:'Hook-and-loop'};
++ const run=prepareRun({raw,id,now});
++ assert.equal(run.document.total,75000);
++ const snapshot=approveProposal(run.document,id,1,now);
++ raw.jerseyColor='Red';
++ assert.equal(snapshot.teamwearSpec.jerseyColor,'Royal blue');
++ const scope=proofScope([{id,athenaRun:{approved:snapshot}}],{id,revision:1});
++ assert.deepEqual(scope.lines.map(x=>x.details),[['Color: Royal blue','Trim: Team-color trim'],['Logo finish: Flat embroidery','Closure: Hook-and-loop']]);
++ assert.ok(!JSON.stringify(scope).includes('75000'));
++ const img={width:200,height:200,bytes:await readFile(new URL('../dist/art/campaign/apex-portfolio.jpg',import.meta.url))};
++ const pdf=Buffer.from(apparelProof(scope,{jerseys:img})).toString('latin1');
++ for(const text of ['Color: Royal blue','Trim: Team-color trim','Logo finish: Flat embroidery','Closure: Hook-and-loop'])assert.ok(pdf.includes(text),text);
++ assert.throws(()=>proofScope([{id,athenaRun:{draft:run.document}}],{id,revision:1}),/not available/);
++ const bad=prepareRun({raw:{...raw,capFinish:'unverified',jerseyColor:'<markup>'},id,now});
++ assert.deepEqual(bad.issueFields,['jerseyColor','capFinish']);
++ const noCap=prepareRun({raw:{...raw,hats:'0',capFinish:'Flat embroidery'},id,now});
++ assert.equal(noCap.document.teamwearSpec.capFinish,undefined);
++});
++
++test('linked proof accepts all four supported products on one approved quote',()=>{
++ const raw={...startingInputs(summarizeBrief('10 polos, 10 shirts, 10 jerseys and 10 hats'),now),jerseyUnit:'19.25',tax:'0',shipping:'0'};
++ const {document}=prepareRun({raw,id,now});
++ const snapshot=approveProposal(document,id,1,now);
++ const scope=proofScope([{id,athenaRun:{approved:snapshot}}],{id,revision:1});
++ assert.equal(scope.lines.length,4);
++ assert.throws(()=>proofScope([{id,athenaRun:{approved:{...snapshot,lines:[...snapshot.lines,snapshot.lines[0]]}}}],{id,revision:1}),/No valid apparel lines/);
++});

@@ -1,0 +1,203 @@
+diff --git a/dist/athena-execution-core.mjs b/dist/athena-execution-core.mjs
+index 5de2f74..f39d1c2 100644
+--- a/dist/athena-execution-core.mjs
++++ b/dist/athena-execution-core.mjs
+@@ -1,28 +1,54 @@
+ import {buildProposal,scanBrief,rateCard,mentionedProducts} from './apex-core.mjs';
++import {quoteCandidate} from './pricing-handoff.mjs';
+ import {ticket,advance} from './requests-core.mjs';
+ export const RUN_SAMPLE='Customer: Summit Ridge Construction (sample)\nPrepare 25 embroidered polos, 50 branded shirts and 20 custom hats. Royal and white. Left-chest logos on polos and shirts.';
+ const tidy=(v,n)=>String(v??'').trim().slice(0,n);
++// The guided intake proposes a jersey classification for plain or color-described pullovers.
++// Keep the original wording in the record and ask for the price rather than guessing it.
++const pulloverPattern=/(?<!hooded )\b(?:(?:royal blue|navy blue|light blue|dark blue|royal|blue|navy|red|gray|grey|black|white|green|orange|purple|gold|yellow|baseball|team) +)?pullover(?:s| +jerseys?)?\b(?![ -]+(?:hoodies?|sweatshirts?|fleece|sweaters?|jackets?))/gi;
++const intakeBrief=brief=>String(brief??'').replace(pulloverPattern,'jerseys');
++const jerseyUnitCents=value=>{
++ const amount=String(value??'').trim();
++ if(!/^\d{1,5}(?:\.\d{1,2})?$/.test(amount))return 0;
++ const [d,c='']=amount.split('.');
++ return Number(d)*100+Number(c.padEnd(2,'0'));
++};
+ export function summarizeBrief(text){
+  const brief=tidy(text,500);
+  if(!brief)throw Error('Give Athena a sample request first.');
+- const info=scanBrief(brief);
++ const normalized=intakeBrief(brief);
++ const info=scanBrief(normalized);
+  const recorded=brief.match(/^\s*(?:customer|project|client)\s*:\s*([^\r\n]{1,64})/im)?.[1]?.trim()||'Sample apparel request';
+  const industry=/\b(construction|contractor|crew workwear)\b/i.test(brief)?'construction':/\b(restaurant|kitchen|cafe)\b/i.test(brief)?'restaurant':/\b(barber|barbershop)\b/i.test(brief)?'barber':/\b(team|league|coach)\b/i.test(brief)?'team':'business';
+- const subtotal=Object.entries(info).reduce((sum,[id,qty])=>sum+Number(qty)*rateCard[id].unit,0);
++ const subtotal=Object.entries(info).reduce((sum,[id,qty])=>sum+Number(qty)*(rateCard[id].unit??0),0);
+  return {brief,client:recorded,industry,items:info,subtotal};
+ }
+ export function startingInputs(summary,now=new Date()){
+  const example=summary.brief===RUN_SAMPLE;
+- return {client:summary.client,industry:summary.industry,brief:summary.brief,...summary.items,
++ return {client:summary.client,industry:summary.industry,brief:summary.brief,intakeVersion:2,...summary.items,
+   expires:new Date(now.getTime()+14*86400000).toISOString().slice(0,10),
+   tax:example?'0.00':'',shipping:example?'35.00':''};
+ }
++export function reopenIntake({raw,draft,approved}){
++ if(!raw||draft||approved||raw.intakeVersion===2)return raw;
++ const qty=summarizeBrief(raw.brief).items.jerseys;
++ return {...raw,intakeVersion:2,...(qty&&!Object.hasOwn(raw,'jerseys')?{jerseys:qty}:{})};
++}
+ export function prepareRun({raw,id,now=new Date()}){
+- const result=buildProposal({...raw,confirm:true},now);
+- const unclear=mentionedProducts(raw.brief).filter(key=>String(raw[key]??'').trim()==='');
+- if(unclear.length||result.issues.length)return {
+-  issues:[...unclear.map(key=>'Confirm the quantity for '+rateCard[key].name.toLowerCase()+', or enter 0 to leave it out.'),...result.issues],
+-  issueFields:[...new Set([...unclear,...(result.issueFields||[])])]
++ let priceCandidate=raw.priceCandidate;
++ const jerseys=Number(raw.jerseys);
++ const needsPrice=/^[1-9]\d{0,3}$/.test(String(raw.jerseys??''))&&!priceCandidate;
++ const unit=jerseyUnitCents(raw.jerseyUnit);
++ if(needsPrice&&unit)priceCandidate=quoteCandidate('jerseys',jerseys,unit);
++ const result=buildProposal({...raw,priceCandidate,confirm:true},now);
++ const priceMissing=needsPrice&&!unit;
++ const issues=result.issues.map(message=>priceMissing&&message.startsWith('Set a reviewed jersey selling price')?'Confirm the product is a jersey and enter its reviewed sample selling price per unit.':message)
++  .filter(message=>!(priceMissing&&message.startsWith('Select at least one supported product')));
++ const issueFields=priceMissing?result.issueFields.filter(field=>!Object.hasOwn(rateCard,field)||!/^$|^0$|^[1-9]\d{0,3}$/.test(String(raw[field]??''))).concat('jerseyUnit'):result.issueFields;
++ const unclear=mentionedProducts(intakeBrief(raw.brief)).filter(key=>String(raw[key]??'').trim()==='');
++ if(unclear.length||issues.length)return {
++  issues:[...unclear.map(key=>'Confirm the quantity for '+rateCard[key].name.toLowerCase()+', or enter 0 to leave it out.'),...issues],
++  issueFields:[...new Set([...unclear,...(issueFields||[])])]
+  };
+  const draft=result.document;
+  return {...result,document:{...draft,id,revision:1}};
+diff --git a/dist/athena-execution.mjs b/dist/athena-execution.mjs
+index 6eef01d..bf748d1 100644
+--- a/dist/athena-execution.mjs
++++ b/dist/athena-execution.mjs
+@@ -5,8 +5,8 @@ import {proofScope} from './athena-proof-core.mjs';
+ import {mountAttachments} from './athena-attachments.mjs';
+ import {proofLink} from './athena-proof-core.mjs';
+ import {stageSample,buildPrepPacket} from './athena-prep.mjs';
+-import {RUN_SAMPLE,summarizeBrief,startingInputs,prepareRun,makeRunTicket} from './athena-execution-core.mjs';
+-import {approveProposal,formatMoney} from './apex-core.mjs';
++import {RUN_SAMPLE,summarizeBrief,startingInputs,reopenIntake,prepareRun,makeRunTicket} from './athena-execution-core.mjs';
++import {approveProposal,formatMoney,choices,rateCard} from './apex-core.mjs';
+ import {proposalPDF} from './apex-pdf.mjs';
+ import {requestStore} from './request-store.mjs';
+ import {advance} from './requests-core.mjs';
+@@ -48,10 +48,7 @@ function map(values){
+  }
+ }
+ function fields(values){
+- for(const [k,v] of Object.entries(values)){
+-  const input=$('details').elements.namedItem(k);
+-  if(input)input.value=v;
+- }
++ for(const input of $('details').querySelectorAll('input[name]'))input.value=values[input.name]??'';
+ }
+ const quoteFields=[...$('other-fields').querySelectorAll('label')];
+ function show(){
+@@ -59,14 +56,16 @@ function show(){
+  if(!current)return;
+  const {record,summary,draft,issues,issueFields=[],approved,staged}=current;
+  $('review').hidden=false;$('ticket').hidden=false;$('ticket').href='./requests.html?ticket='+encodeURIComponent(record.id);
+- const quantities=['polos','shirts','hats'].some(key=>Number(current.raw[key])>0);
++ const confirmedCounts=choices.filter(key=>/^[1-9]\d{0,3}$/.test(String(current.raw[key]??'')));
++ const quantities=confirmedCounts.length>0;
+  const heading=staged?'Download the sample prep packet':approved?'Open the linked design proof':draft?'Review the sample quote':'Fill in the missing details';
+  $('review-title').textContent=heading;
+- $('next-copy').textContent=staged?'The packet uses the exact approved quote. It is not a production release.':approved?'The quote is approved internally. Open the linked proof or record fictional acceptance to stage a sample packet.':draft?'Check the quantities and sample total before approving. You can download a PDF without approving it.':'Athena filled in what it could. Review the amounts below; use 0 only if a charge does not apply.';
++ $('next-copy').textContent=staged?'The packet uses the exact approved quote. It is not a production release.':approved?'The quote is approved internally. Open the linked proof or record fictional acceptance to stage a sample packet.':draft?'Check the quantities and sample total before approving. You can download a PDF without approving it.':'Review the product and quantities. Only the missing details are shown below.';
+ 
+  map({intake:'Ticket saved',scope:quantities?'Quantities read':'Needs item counts',draft:draft?'Draft ready':'Needs details',review:approved?'Approved internally':draft?'Waiting for your review':'Not started',prep:staged?'Draft packet ready':approved?'Waiting for sample acceptance':'Waiting for approval'});
+  $('summary').textContent=draft?draft.client+' · '+formatMoney(draft.total)+' sample total':summary.client+' · No final total yet.';
+- $('items').replaceChildren(...((draft?.lines||[]).map(l=>l.qty+' × '+l.name+' · '+formatMoney(l.total))).map(line=>el('li',line)));
++ const lineLabels=draft?draft.lines.map(l=>l.qty+' × '+l.name+' · '+formatMoney(l.total)):confirmedCounts.map(key=>current.raw[key]+' × '+rateCard[key].name+' (from your draft)');
++ $('items').replaceChildren(...lineLabels.map(line=>el('li',line)));
+  $('gaps').replaceChildren(...issues.map(x=>el('li',x)));$('gaps').hidden=!issues.length;
+  $('download').hidden=$('download').disabled=!draft;
+  $('approve').hidden=$('approve').disabled=!draft||!!approved;
+@@ -76,7 +75,9 @@ function show(){
+  $('save').hidden=!!draft||!!approved;
+  $('save').textContent='Update this draft';
+  for(const label of quoteFields){
+-  const required=!draft&&!approved&&issueFields.includes(label.querySelector('input').name);
++  const field=label.querySelector('input').name;
++  const required=!draft&&!approved&&issueFields.includes(field);
++  label.hidden=field==='jerseyUnit'&&!required&&!Number(current.raw.jerseys);
+   const slot=$(required?'required-fields':'other-fields');
+   slot.append(label);
+  }
+@@ -141,7 +142,7 @@ $('details').onsubmit=async e=>{
+   const {document:draft,issues,issueFields}=prepareRun({raw,id:issued.record.id});
+   const state=await store.change(rows=>{
+    const old=rows.find(x=>x.id===issued.record.id);if(!old)throw Error('This ticket is no longer saved.');
+-   if(old.athenaRun?.approved||JSON.stringify(old.athenaRun?.raw)!==JSON.stringify(issued.raw))
++   if(old.athenaRun?.approved||JSON.stringify(old.athenaRun?.raw)!==JSON.stringify(issued.record.athenaRun.raw))
+     throw Error('This ticket changed. Reopen it from Request Desk before editing.');
+    const record=(draft&&old.stage==='working')?advance(old,'review',new Date().toISOString()):old;
+    return {next:rows.map(x=>x.id===record.id?{...record,athenaRun:{...old.athenaRun,raw,draft:draft||null}}:x),value:record};
+@@ -200,7 +201,8 @@ $('download').onclick=async()=>{
+ function openSaved(record){
+  if(!record?.athenaRun?.raw)throw Error('That proposal run is not in this browser.');
+  const drawer=document.getElementById('quote-drawer');if(drawer)drawer.open=true;
+- const {raw,approved,staged}=record.athenaRun;
++ const {approved,staged}=record.athenaRun;
++ const raw=reopenIntake(record.athenaRun);
+  const summary=summarizeBrief(raw.brief),p=prepareRun({raw,id:record.id});
+  current={record,raw,summary,draft:approved||p.document,issues:approved?[]:p.issues,issueFields:approved?[]:p.issueFields,approved:approved||null,staged:approved?staged:null};
+  $('brief').value=summary.brief;fields(raw);show();updateCore(true);
+diff --git a/dist/index.html b/dist/index.html
+index 42b7b97..98718c6 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -74,6 +74,8 @@ main{max-width:1232px;padding:24px 26px}.hero{display:grid;grid-template-columns
+ <label>Fictional project name<input name="client" maxlength="64"></label>
+ <label>Embroidered polos<input name="polos" type="number" min="0" max="9999"></label>
+ <label>Branded shirts<input name="shirts" type="number" min="0" max="9999"></label>
++<label>Custom jerseys<input name="jerseys" type="number" min="0" max="9999"></label>
++<label>Reviewed jersey price per unit ($)<input name="jerseyUnit" inputmode="decimal" maxlength="8"></label>
+ <label>Custom hats<input name="hats" type="number" min="0" max="9999"></label>
+ <label>Sample tax ($)<input name="tax" inputmode="decimal" maxlength="8"></label>
+ <label>Sample shipping ($)<input name="shipping" inputmode="decimal" maxlength="8"></label>
+diff --git a/tests/athena-execution.test.mjs b/tests/athena-execution.test.mjs
+index ac008e9..9455d84 100644
+--- a/tests/athena-execution.test.mjs
++++ b/tests/athena-execution.test.mjs
+@@ -48,3 +48,41 @@ test('a known line cannot hide an ambiguous line from the same request',()=>{
+  result=prepareRun({raw:{...priced,polos:'0'},id,now});
+  assert.deepEqual(result.document.lines.map(x=>x.key),['hats']);
+ });
++
++test('teamwear brief preserves twelve colored pullovers; caps and selling price cannot be guessed',async()=>{
++ const brief='I need 12 blue pullovers and matching caps. Make me a proof and a quote.';
++ const summary=summarizeBrief(brief),raw=startingInputs(summary,now);
++ assert.equal(raw.brief,brief);assert.equal(raw.jerseys,'12');assert.equal(raw.hats,undefined);
++ let trial=prepareRun({raw,id,now});
++ assert.deepEqual(new Set(trial.issueFields),new Set(['hats','jerseyUnit','tax','shipping']));
++ assert.equal(trial.document,undefined);
++ for(const jerseyUnit of ['', '0','0.00','8.001','1,200','+8','100000']){
++  assert.equal(prepareRun({raw:{...raw,jerseyUnit,hats:'6',tax:'0',shipping:'0'},id,now}).document,undefined,jerseyUnit);
++ }
++ trial=prepareRun({raw:{...raw,jerseyUnit:'19.25',hats:'6',tax:'0',shipping:'0'},id,now});
++ const draft=trial.document;
++ assert.equal(draft.id,id);assert.equal(draft.brief,brief);assert.equal(draft.total,37500);
++ assert.deepEqual(draft.lines.map(x=>[x.key,x.qty]),[['jerseys',12],['hats',6]]);
++ const {approveProposal,makeHandoff}=await import('../dist/apex-core.mjs');
++ const approved=approveProposal(draft,id,1,now);
++ const staged=makeHandoff(approved,true,now);
++ assert.deepEqual(staged.items.map(x=>x.qty),[12,6]);
++ assert.equal(staged.requirements,brief);
++ assert.match(staged.workflowStatus,/not released/);
++});
++
++test('pullover intake does not turn hoodies or ranges into confirmed jersey quantities',()=>{
++ assert.equal(summarizeBrief('12 blue pullover hoodies and 6 caps').items.jerseys,undefined);
++ assert.equal(summarizeBrief('12-18 blue pullovers and 6 caps').items.jerseys,undefined);
++ assert.equal(summarizeBrief('10 blue pullover jerseys and 6 caps').items.jerseys,'10');
++});
++
++test('resume fills the missing jersey count only in legacy unpriced drafts',async()=>{
++ const {reopenIntake}=await import('../dist/athena-execution-core.mjs');
++ const raw={brief:'12 blue pullovers and matching caps',hats:'4'};
++ assert.deepEqual(reopenIntake({raw}),{...raw,intakeVersion:2,jerseys:'12'});
++ assert.equal(reopenIntake({raw,draft:{}}),raw);
++ assert.equal(reopenIntake({raw,approved:{}}),raw);
++ assert.equal(reopenIntake({raw:{...raw,jerseys:'0'}}).jerseys,'0');
++ assert.equal(reopenIntake({raw:{...raw,intakeVersion:2}}).jerseys,undefined);
++});

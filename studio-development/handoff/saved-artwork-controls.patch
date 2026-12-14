@@ -1,0 +1,202 @@
+diff --git a/dist/athena-execution.mjs b/dist/athena-execution.mjs
+index 564a125..4a6395e 100644
+--- a/dist/athena-execution.mjs
++++ b/dist/athena-execution.mjs
+@@ -1,3 +1,4 @@
++import {mountJobArtworkManager} from './job-artwork-manager.mjs';
+ import {prepareJobArtwork,writeJobArtwork} from './job-artwork-store.mjs';
+ import {teamwearLabels} from './teamwear-proof-spec.mjs';
+ import {readSampleQuoteHandoff} from './athena-quote-handoff.mjs';
+@@ -36,7 +37,7 @@ document.addEventListener('athena-proposal-objective',event=>{
+  }else{
+   $('brief').value=brief.trim();prefilled=true;current=null;
+   quoteAttach.replaceImages(Array.isArray(images)?images.filter(file=>file instanceof File).slice(0,4):[]);
+-  $('review').hidden=true;$('ticket').hidden=true;
++  $('review').hidden=true;$('ticket').hidden=true;void jobArtwork.setJob('');
+   $('demo').hidden=true;
+   map({intake:'Waiting for confirmation',scope:'Not started',draft:'Not started',review:'Not started',prep:'Not started'});
+   status('Your brief is ready. Start the draft to save it and any attached artwork in this browser. Use fictional details only.');
+@@ -54,11 +55,13 @@ function map(values){
+ function fields(values){
+  for(const input of $('details').querySelectorAll('input[name],select[name]'))input.value=values[input.name]??'';
+ }
++const jobArtwork=mountJobArtworkManager($('job-artwork'));
+ const quoteFields=[...$('other-fields').querySelectorAll('label')];
+ function show(){
+ 
+  if(!current)return;
+  const {record,summary,draft,issues,issueFields=[],approved,staged}=current;
++ void jobArtwork.setJob(record.id);
+  $('review').hidden=false;$('ticket').hidden=false;$('ticket').href='./requests.html?ticket='+encodeURIComponent(record.id);
+  const confirmedCounts=choices.filter(key=>/^[1-9]\d{0,3}$/.test(String(current.raw[key]??'')));
+  const quantities=confirmedCounts.length>0;
+diff --git a/dist/athena-proof-entry.mjs b/dist/athena-proof-entry.mjs
+index 153ade0..c69fd11 100644
+--- a/dist/athena-proof-entry.mjs
++++ b/dist/athena-proof-entry.mjs
+@@ -85,15 +85,19 @@ function start(route){
+   garment.add(new Option('Choose a garment',''));
+   for(const line of scope.lines)garment.add(new Option(line.name,line.key));
+   const showLabel=()=>{
+-   use.disabled=!garment.value;
++   use.disabled=!garment.value||!file.value;
+    use.textContent=artwork.has(garment.value)?'Replace artwork on this garment':'Use artwork on proof';
+   };
+-  garment.onchange=showLabel;
++  garment.onchange=file.onchange=showLabel;
+   use.onclick=async()=>{
+    const item=files.find(x=>x.key===file.value),key=garment.value;
+    if(!item||!key)return;
+    use.disabled=true;
+-   try{await applyImage(key,item.blob,'Intake · '+item.name)}catch{}finally{showLabel()}
++   try{
++    const saved=(await readJobArtwork(scope.id)).find(entry=>entry.key===item.key);
++    if(!saved){file.querySelector('option[value="'+item.key+'"]')?.remove();status.textContent='This attachment was removed. Any artwork already placed on the proof is unchanged.';return}
++    await applyImage(key,saved.blob,'Intake · '+saved.name);
++   }catch(err){status.textContent=err.message}finally{showLabel()}
+   };
+   const fileLabel=e('label',{textContent:'Attached artwork'}),garmentLabel=e('label',{textContent:'Apply to'});
+   fileLabel.append(file);garmentLabel.append(garment);
+diff --git a/dist/index.html b/dist/index.html
+index 927e31f..7a0218c 100644
+--- a/dist/index.html
++++ b/dist/index.html
+@@ -86,6 +86,7 @@ main{max-width:1232px;padding:24px 26px}.hero{display:grid;grid-template-columns
+ <label>Draft valid through<input name="expires" type="date"></label>
+ </div></details><button type="submit" id="ax-save" hidden>Update this draft</button></form>
+ <div class="ax-actions"><button id="ax-download" type="button" class="ax-secondary" disabled hidden>Download sample proposal PDF</button><button id="ax-approve" type="button" disabled hidden>Approve this sample draft</button><a id="ax-proof" href="./proof.html" class="command-control" hidden>Open linked design proof</a></div>
++<details id="ax-job-artwork" hidden></details>
+ <p id="ax-proof-progress" class="ax-note" hidden></p><p class="ax-note">Approval is internal. No customer message, payment, or production release is triggered.</p>
+ <div id="ax-prep" class="ax-prep" hidden><h3>Production preparation</h3><p>Athena will carry the exact approved quantities and decoration methods into the sample packet. This does not release a job.</p><label class="ax-check"><input id="ax-accepted" type="checkbox">Record fictional customer acceptance for this sample.</label>
+ <div class="ax-actions"><button id="ax-stage" type="button" class="ax-secondary" disabled>Stage the prep packet</button><button id="ax-packet" type="button" disabled hidden>Download sample prep packet</button></div><ul id="ax-holds" hidden></ul></div>
+diff --git a/dist/job-artwork-manager.mjs b/dist/job-artwork-manager.mjs
+new file mode 100644
+index 0000000..94b4e7d
+--- /dev/null
++++ b/dist/job-artwork-manager.mjs
+@@ -0,0 +1,57 @@
++import {readJobArtwork,removeJobArtwork} from './job-artwork-store.mjs';
++const make=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''});
++const button=text=>Object.assign(make('button',text),{type:'button',className:'ax-secondary'});
++export function mountJobArtworkManager(host){
++ const summary=make('summary','Saved job artwork'), body=make('div'),list=make('ul'),note=make('p');
++ const confirmation=make('div'),prompt=make('p'),remove=button('Remove attachment'),cancel=button('Keep attachment');
++ note.setAttribute('role','status');
++ confirmation.hidden=true;confirmation.append(prompt,remove,cancel);
++ body.append(list,confirmation,note);
++ host.replaceChildren(summary,body);host.hidden=true;
++ let activeId='',waiting=null,generation=0,mutating=false;
++ function clear(){waiting=null;confirmation.hidden=true;}
++ function draw(files){
++  summary.textContent='Saved job artwork · '+files.length;
++  list.replaceChildren(...files.map(file=>{
++   const row=make('li'),name=make('span',file.name),ask=button('Remove');
++   ask.setAttribute('aria-label','Remove attachment '+file.name);
++   ask.onclick=()=>{
++    if(mutating)return;
++    waiting={file,id:activeId,focus:ask};confirmation.hidden=false;
++    prompt.textContent='Remove “'+file.name+'” from this job’s attachments? Artwork already placed on the proof stays there.';
++    remove.focus();
++   };
++   row.append(name,ask);return row;
++  }));
++ }
++ async function setJob(id,{announce='',keep=false}={}){
++  const token=++generation;
++  if(activeId!==id){host.open=false;note.textContent='';}
++  activeId=id; clear(); host.hidden=true;
++  if(!id)return;
++  try{
++   const files=await readJobArtwork(id);
++   if(token!==generation)return;
++   draw(files);host.hidden=!files.length&&!keep;
++   note.textContent=announce||'Files stay in this browser. Removing an attachment won’t change the proof.';
++  }catch(err){
++   if(token!==generation)return;
++   draw([]);host.hidden=false;note.textContent=err.message;
++  }
++ }
++ cancel.onclick=()=>{if(mutating)return;const last=waiting?.focus;clear();last?.focus();};
++ remove.onclick=async()=>{
++  if(!waiting||mutating)return;
++  const {id,file}=waiting; const token=generation;
++  mutating=true;remove.disabled=cancel.disabled=true;
++  try{
++   const changed=await removeJobArtwork(id,file.key);
++   if(generation===token){
++    await setJob(id,{keep:true,announce:changed?'Attachment removed. The proof was not changed.':'This attachment is already gone. The proof was not changed.'});
++    if(activeId===id&&!host.hidden)summary.focus();
++   }
++  }catch(err){if(generation===token)note.textContent=err.message;}
++  finally{mutating=false;remove.disabled=cancel.disabled=false;}
++ };
++ return {setJob};
++}
+diff --git a/dist/job-artwork-store.mjs b/dist/job-artwork-store.mjs
+index a93b5d4..7a683a7 100644
+--- a/dist/job-artwork-store.mjs
++++ b/dist/job-artwork-store.mjs
+@@ -62,3 +62,28 @@ export async function writeJobArtwork(id,images){
+   tx.onabort=()=>reject(err||Error('Could not save artwork to this job.'));
+  });
+ }
++
++const artKey=/^[a-f0-9]{64}$/;
++export function planArtworkRemoval(row,id,key){
++ if(!idPattern.test(id)||!artKey.test(key))throw Error('Invalid job artwork reference.');
++ if(row?.id!==id||!row.images.some(x=>x.key===key))return {changed:false};
++ const images=row.images.filter(x=>x.key!==key);
++ return {changed:true,next:images.length?{id,images,size:images.reduce((n,x)=>n+x.blob.size,0)}:null};
++}
++export async function removeJobArtwork(id,key){
++ if(!idPattern.test(id)||!artKey.test(key))throw Error('Invalid job artwork reference.');
++ const conn=await db();
++ return new Promise((resolve,reject)=>{
++  const tx=conn.transaction('jobs','readwrite'),store=tx.objectStore('jobs'),request=store.get(id);
++  let changed=false;
++  request.onsuccess=()=>{
++   const result=planArtworkRemoval(request.result,id,key);
++   if(!result.changed)return;
++   changed=true;
++   if(result.next)store.put(result.next);
++   else store.delete(id);
++  };
++  tx.oncomplete=()=>resolve(changed);
++  tx.onabort=()=>reject(Error('Could not remove artwork from this job.'));
++ });
++}
+diff --git a/dist/obsidian-rail.css b/dist/obsidian-rail.css
+index 1738df0..592db97 100644
+--- a/dist/obsidian-rail.css
++++ b/dist/obsidian-rail.css
+@@ -105,3 +105,8 @@ html[data-authority-theme] body[data-studio-page="halftone"] main .finish-swatch
+ /* Keep intake next action in view and reveal progress only on demand. */
+ #ax-status{color:var(--apex-sub);margin:.6rem 0 .45rem;font-size:.9rem}.athena-execute summary{color:var(--m-accent);cursor:pointer;font-weight:700}.ax-states ol{margin:.6rem 0}.ax-states>a{display:inline-block;margin-top:.4rem}#ax-start{min-height:46px}@media(max-width:480px){#ax-start{width:100%}}
+ .athena-execute .ax-fields select{display:block;width:100%;min-height:44px;box-sizing:border-box;border:1px solid var(--apex-stroke);border-radius:6px;background:var(--apex-rail-bg);color:var(--apex-txt);padding:.5rem;margin:.2rem 0 .4rem;font:inherit}
++#ax-job-artwork{margin:.75rem 0;padding:.65rem .8rem;border:1px solid var(--apex-stroke);border-radius:8px}
++#ax-job-artwork ul{padding:0;list-style:none}
++#ax-job-artwork li{display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin:.35rem 0}
++#ax-job-artwork li span{overflow-wrap:anywhere}
++#ax-job-artwork li button{flex:none}
+diff --git a/tests/job-artwork-store.test.mjs b/tests/job-artwork-store.test.mjs
+index b9e8e45..421bef8 100644
+--- a/tests/job-artwork-store.test.mjs
++++ b/tests/job-artwork-store.test.mjs
+@@ -29,3 +29,17 @@ test('validated bytes dedupe, bad files are reported and limits stay explicit',a
+  assert.deepEqual(out.errors,['Bad format']);
+  await assert.rejects(()=>readJobArtwork('other'),/Invalid/);
+ });
++
++test('removing one attachment frees its bytes and cannot affect a different job',async()=>{
++ const {planArtworkRemoval,removeJobArtwork}=await import('../dist/job-artwork-store.mjs');
++ const k1='a'.repeat(64),k2='b'.repeat(64);
++ const row=mergeJobArtwork([],a,[asset(k1,5),asset(k2,7)]);
++ assert.deepEqual(planArtworkRemoval(row,b,k1),{changed:false});
++ const deleted=planArtworkRemoval(row,a,k1);
++ assert.equal(deleted.next.size,7);
++ assert.deepEqual(deleted.next.images.map(x=>x.key),[k2]);
++ assert.equal(row.images.length,2);
++ assert.deepEqual(planArtworkRemoval(deleted.next,a,k1),{changed:false});
++ assert.deepEqual(planArtworkRemoval(deleted.next,a,k2),{changed:true,next:null});
++ await assert.rejects(removeJobArtwork(a,'bad'),/Invalid/);
++});

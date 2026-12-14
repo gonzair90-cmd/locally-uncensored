@@ -1,0 +1,308 @@
+diff --git a/dist/athena-attachments.mjs b/dist/athena-attachments.mjs
+index 1166ee5..3cc8815 100644
+--- a/dist/athena-attachments.mjs
++++ b/dist/athena-attachments.mjs
+@@ -24,13 +24,14 @@ export function referenceNote(kinds){
+  const imgs=kinds.filter(k=>k==='image').length;
+  return imgs?'Also attach '+imgs+' local image '+(imgs===1?'reference':'references')+' separately in the renderer. The brief does not describe or analyze the image contents.':'';
+ }
+-export function mountAttachments({textarea,onChange=()=>{},creative=false}){
++export function mountAttachments({textarea,onChange=()=>{},creative=false,jobArtwork=false}){
+  const make=(tag,props={})=>Object.assign(document.createElement(tag),props);
+  const button=(label,fn)=>{const b=make('button',{type:'button',textContent:label});b.onclick=fn;return b};
+  const wrapper=make('div',{className:'attachment-tools'});
+  const file=make('input',{type:'file',accept:attachmentAccept,multiple:true,hidden:true});
+  file.setAttribute('aria-label','Choose attachments');
+  const help=make('p',{className:'attachment-help',hidden:true,textContent:'PNG, JPG, WebP, PDF (10 MB each); TXT, CSV (256 KB each); XLSX rosters (1 MB). Up to four per draft. Files stay in this tab. Only text you insert is used. Images and PDFs are not read by Athena. In creative chat you can also paste a screenshot or open an image up to 8 MB in Canvas.'});
++ if(jobArtwork)help.textContent='Up to four JPG, PNG or WebP artwork files (8 MB each) can be saved to this job in this browser. Other files stay in this tab. Athena does not interpret image contents.';
+  const list=make('ul',{className:'attachment-list',hidden:true});list.setAttribute('aria-label','Attached files');
+  const message=make('p',{className:'attachment-status',hidden:true});message.setAttribute('role','status');
+  const pick=button('Attach files',()=>file.click());
+@@ -83,7 +84,7 @@ export function mountAttachments({textarea,onChange=()=>{},creative=false}){
+     entries.push({file:candidate,kind,url:['image','workbook'].includes(kind)?URL.createObjectURL(candidate):''});
+    }catch(error){issues.push(error.message)}
+   }
+-  draw();onChange();report(issues.length?[...new Set(issues)].join(' '):entries.length?(creative?'Files added in this tab. Use text to add an excerpt, or open an image in Canvas without reattaching it.':'Files added in this tab. Use text to add an excerpt; images and PDFs are not read or saved to the ticket.'):'');
++  draw();onChange();report(issues.length?[...new Set(issues)].join(' '):entries.length?(creative?'Files added in this tab. Use text to add an excerpt, or open an image in Canvas without reattaching it.':jobArtwork?'Artwork stays in this browser. Start the draft to save these images to its job.':'Files added in this tab. Use text to add an excerpt; images and PDFs are not read or saved to the ticket.'):'');
+  }
+  if(creative)textarea.addEventListener('paste',event=>{
+   const images=pastedArtwork(event.clipboardData);
+@@ -95,5 +96,8 @@ export function mountAttachments({textarea,onChange=()=>{},creative=false}){
+  wrapper.addEventListener('dragover',event=>{if(event.dataTransfer?.types.includes('Files'))event.preventDefault()});
+  wrapper.addEventListener('drop',event=>{if(event.dataTransfer?.files.length){event.preventDefault();add(event.dataTransfer.files)}});
+  window.addEventListener('pagehide',event=>{if(!event.persisted)for(const x of entries)if(x.url)URL.revokeObjectURL(x.url)});
+- return {wrapper,kinds:()=>entries.map(x=>x.kind)};
++ return {wrapper,kinds:()=>entries.map(x=>x.kind),images:()=>entries.filter(x=>x.kind==='image').map(x=>x.file),replaceImages(files){
++  for(const item of entries)if(item.url)URL.revokeObjectURL(item.url);
++  entries=[];add(files);
++ }};
+ }
+diff --git a/dist/athena-execution.mjs b/dist/athena-execution.mjs
+index 7be9cd2..564a125 100644
+--- a/dist/athena-execution.mjs
++++ b/dist/athena-execution.mjs
+@@ -1,3 +1,4 @@
++import {prepareJobArtwork,writeJobArtwork} from './job-artwork-store.mjs';
+ import {teamwearLabels} from './teamwear-proof-spec.mjs';
+ import {readSampleQuoteHandoff} from './athena-quote-handoff.mjs';
+ import {proposalCoreState} from './athena-core-state.mjs';
+@@ -26,17 +27,19 @@ function updateCore(claim=false){
+  if(node.textContent!==actual.label)node.textContent=actual.label;
+ }
+ document.addEventListener('athena-proposal-objective',event=>{
+- if(typeof event.detail!=='string'||busy)return;
++ const {brief,images=[]}=typeof event.detail==='string'?{brief:event.detail}:event.detail??{};
++ if(typeof brief!=='string'||busy)return;
+  event.preventDefault();
+  const drawer=document.getElementById('quote-drawer');if(drawer)drawer.open=true;
+- if(event.detail.trim().length>500){
++ if(brief.trim().length>500){
+   status('Keep the fictional proposal brief under 500 characters. Nothing was created.');
+  }else{
+-  $('brief').value=event.detail.trim();prefilled=true;current=null;
++  $('brief').value=brief.trim();prefilled=true;current=null;
++  quoteAttach.replaceImages(Array.isArray(images)?images.filter(file=>file instanceof File).slice(0,4):[]);
+   $('review').hidden=true;$('ticket').hidden=true;
+   $('demo').hidden=true;
+   map({intake:'Waiting for confirmation',scope:'Not started',draft:'Not started',review:'Not started',prep:'Not started'});
+-  status('Your brief is ready. If it uses fictional details, start the draft below. Nothing has been saved.');
++  status('Your brief is ready. Start the draft to save it and any attached artwork in this browser. Use fictional details only.');
+  }
+  updateCore(true);
+  drawer?.scrollIntoView({block:'start'});$('status').tabIndex=-1;$('status').focus({preventScroll:true});
+@@ -122,20 +125,33 @@ async function run(isSample=false){
+    return {next:[run,...rows],value:run};
+   });
+   if(!state.persistent){status('Browser storage is unavailable. This sample is only in this session.');return}
++  const files=isSample?[]:quoteAttach.images();
++  let artState='';
++  if(files.length&&state.value.athenaRun.approved)artState=' This quote is already approved; add new artwork in its proof.';
++  else if(files.length){
++   try{
++    const {ready,errors}=await prepareJobArtwork(files);
++    const count=ready.length?await writeJobArtwork(state.value.id,ready):0;
++    artState=count?' '+count+' artwork '+(count===1?'file is':'files are')+' available on this job’s proof.':'';
++    if(errors.length)artState+=' '+errors.length+' image '+(errors.length===1?'was':'were')+' not saved. Use JPG, PNG or WebP up to 8 MB and 24 MP.';
++   }catch(err){artState=' Artwork not added: '+err.message;}
++  }
++  if(files.length)quoteAttach.replaceImages([]);
+   if(state.value.id!==record.id){
+    openSaved(state.value);
+-   status('Reopened the existing sample proposal. No duplicate ticket was created.');
++   status('Reopened the existing sample proposal. No duplicate ticket was created.'+artState);
+   }else{
+    current={summary,record:state.value,raw,draft,issues,issueFields,approved:null};
+    fields(raw);show();
+-   status(draft?'Ticket and proposal prepared. Review the sample total, then approve or download it.':'Ticket saved. Review the quantities and enter only the missing details below.');
++   status((draft?'Ticket and proposal prepared. Review the sample total, then approve or download it.':'Ticket saved. Review the quantities and enter only the missing details below.')+artState);
+   }
+   prefilled=false;
+   $('review-title').focus();
+  }catch(e){status(e.message)}
+  finally{setBusy(false)}
+ }
+-$('brief').after(mountAttachments({textarea:$('brief')}).wrapper);
++const quoteAttach=mountAttachments({textarea:$('brief'),jobArtwork:true});
++$('brief').after(quoteAttach.wrapper);
+ $('run').onsubmit=e=>{e.preventDefault();run()};
+ $('sample').onclick=()=>run(true);
+ $('details').onsubmit=async e=>{
+diff --git a/dist/athena-proof-entry.mjs b/dist/athena-proof-entry.mjs
+index 419dfce..153ade0 100644
+--- a/dist/athena-proof-entry.mjs
++++ b/dist/athena-proof-entry.mjs
+@@ -1,3 +1,4 @@
++import {readJobArtwork} from './job-artwork-store.mjs';
+ import {assertCurrentDraft,readProofDraft,writeProofDraft} from './linked-proof-store.mjs';
+ import {canvasPicker} from './proof-canvas-picker.mjs';
+ import {apparelProof,proofRoute,proofScope} from './athena-proof-core.mjs';
+@@ -74,6 +75,31 @@ function start(route){
+   }catch(err){if(versions.get(key)!==v)return false;status.textContent=err.message;throw err}
+   finally{pending--;update()}
+  }
++ const intake=e('details',{className:'card',hidden:true});
++ intake.append(e('summary',{textContent:'Use artwork attached to this job'}));
++ readJobArtwork(scope.id).then(files=>{
++  if(!files.length)return;
++  const file=e('select'), garment=e('select'), use=btn('Use artwork on proof');
++  file.setAttribute('aria-label','Job artwork file');garment.setAttribute('aria-label','Garment for job artwork');
++  for(const entry of files)file.add(new Option(entry.name,entry.key));
++  garment.add(new Option('Choose a garment',''));
++  for(const line of scope.lines)garment.add(new Option(line.name,line.key));
++  const showLabel=()=>{
++   use.disabled=!garment.value;
++   use.textContent=artwork.has(garment.value)?'Replace artwork on this garment':'Use artwork on proof';
++  };
++  garment.onchange=showLabel;
++  use.onclick=async()=>{
++   const item=files.find(x=>x.key===file.value),key=garment.value;
++   if(!item||!key)return;
++   use.disabled=true;
++   try{await applyImage(key,item.blob,'Intake · '+item.name)}catch{}finally{showLabel()}
++  };
++  const fileLabel=e('label',{textContent:'Attached artwork'}),garmentLabel=e('label',{textContent:'Apply to'});
++  fileLabel.append(file);garmentLabel.append(garment);
++  intake.append(e('p',{textContent:'Choose the garment yourself. Nothing is applied or approved automatically.'}),fileLabel,garmentLabel,use);
++  intake.hidden=false;showLabel();
++ }).catch(()=>{intake.hidden=false;intake.append(e('p',{textContent:'Could not read saved job artwork. You can still attach a file below.'}));});
+  const picker=canvasPicker(scope.lines,(key,frame)=>applyImage(key,frame.blob,'Canvas · '+frame.name));
+  sample.onclick=async()=>{
+   const mark=++sampleRun, current=new Map(versions);
+@@ -131,7 +157,7 @@ function start(route){
+   }catch(err){status.textContent=err.message}
+  };
+  header.append(source);
+- card.append(help,picker,rows,actions,status);
++ card.append(help,intake,picker,rows,actions,status);
+  main.replaceChildren(header,card);update();reopen();
+ }
+ if(new URLSearchParams(location.hash.slice(1)).has('proposal')){
+diff --git a/dist/command-shell.mjs b/dist/command-shell.mjs
+index 0326a66..019ecc5 100644
+--- a/dist/command-shell.mjs
++++ b/dist/command-shell.mjs
+@@ -162,8 +162,8 @@ form.onsubmit=ev=>{
+  if(home){
+   const route=objectiveRoute(direction.value);
+   if(route!=='creative'){
+-   const accepted=!document.dispatchEvent(new CustomEvent('athena-'+route+'-objective',{detail:direction.value,cancelable:true}));
+-   if(accepted){notice.textContent=(route==='teamwear'?'Opened the fictional Teamwear Run.':'Opened a sample apparel proposal.')+' It uses your text only; attachments stay here.';return}
++   const accepted=!document.dispatchEvent(new CustomEvent('athena-'+route+'-objective',{detail:route==='proposal'?{brief:direction.value,images:attach.images()}:direction.value,cancelable:true}));
++   if(accepted){notice.textContent=route==='teamwear'?'Opened the fictional Teamwear Run. It uses your text only; attachments stay here.':'Opened a sample apparel proposal. Images appear there for review; other files stay here.';return}
+    notice.textContent='That workflow is busy. Your objective is still here; try again when it finishes.';return;
+   }
+  }
+diff --git a/dist/job-artwork-store.mjs b/dist/job-artwork-store.mjs
+new file mode 100644
+index 0000000..a93b5d4
+--- /dev/null
++++ b/dist/job-artwork-store.mjs
+@@ -0,0 +1,64 @@
++import {imageInfo,verifyImage} from './canvas-core.mjs';
++const idPattern=/^NA-[0-9A-F]{8}$/;
++const MAX_IMAGES=4, MAX_JOBS=20, MAX_BYTES=60*1024*1024;
++async function checkArtwork(file){
++ const image=await verifyImage(file);
++ const bitmap=await createImageBitmap(image);
++ try{imageInfo(image,bitmap.width,bitmap.height)}finally{bitmap.close()}
++ return image;
++}
++export async function prepareJobArtwork(files,verify=checkArtwork){
++ const ready=[],errors=[];
++ for(const file of files.slice(0,MAX_IMAGES)){
++  try{
++   const blob=await verify(file);
++   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()));
++   const key=Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
++   if(!ready.some(x=>x.key===key))ready.push({key,name:String(file.name||'Artwork').slice(0,100),blob});
++  }catch(error){errors.push(error.message)}
++ }
++ return {ready,errors};
++}
++export function mergeJobArtwork(rows,id,items){
++ if(!idPattern.test(id))throw Error('Invalid job for artwork.');
++ const prior=rows.find(x=>x.id===id);
++ const images=[...(prior?.images||[])];
++ for(const item of items)if(!images.some(x=>x.key===item.key))images.push(item);
++ if(images.length>MAX_IMAGES)throw Error('This job already has the maximum of four artwork files.');
++ const size=images.reduce((n,x)=>n+x.blob.size,0);
++ if((!prior&&rows.length>=MAX_JOBS)||rows.reduce((n,x)=>n+(x.id===id?0:x.size),size)>MAX_BYTES)throw Error('This browser’s job artwork storage is full. The ticket was saved without these files.');
++ return {id,images,size};
++}
++let opened;
++function db(){
++ if(!opened)opened=new Promise((resolve,reject)=>{
++  const request=indexedDB.open('authorityos-job-artwork',1);
++  request.onupgradeneeded=()=>request.result.createObjectStore('jobs',{keyPath:'id'});
++  request.onsuccess=()=>{const conn=request.result;conn.onversionchange=()=>{conn.close();opened=undefined};resolve(conn)};
++  request.onerror=request.onblocked=()=>reject(Error('Job artwork storage is unavailable in this browser.'));
++ }).catch(err=>{opened=undefined;throw err});
++ return opened;
++}
++export async function readJobArtwork(id){
++ if(!idPattern.test(id))throw Error('Invalid job for artwork.');
++ const conn=await db();
++ return new Promise((resolve,reject)=>{
++  const tx=conn.transaction('jobs'),request=tx.objectStore('jobs').get(id);
++  tx.oncomplete=()=>resolve(request.result?.images||[]);
++  tx.onabort=()=>reject(Error('Could not reopen artwork from this job.'));
++ });
++}
++export async function writeJobArtwork(id,images){
++ if(!images.length)return 0;
++ const conn=await db();
++ return new Promise((resolve,reject)=>{
++  const tx=conn.transaction('jobs','readwrite'),store=tx.objectStore('jobs'),request=store.getAll();
++  let item,err;
++  request.onsuccess=()=>{
++   try{item=mergeJobArtwork(request.result,id,images);store.put(item)}
++   catch(error){err=error;tx.abort()}
++  };
++  tx.oncomplete=()=>resolve(item.images.length);
++  tx.onabort=()=>reject(err||Error('Could not save artwork to this job.'));
++ });
++}
+diff --git a/dist/proof-pdf.mjs b/dist/proof-pdf.mjs
+index ff8e266..5a932ae 100644
+--- a/dist/proof-pdf.mjs
++++ b/dist/proof-pdf.mjs
+@@ -9,7 +9,7 @@ export function makePdf(data,images={},quoteOnly=false,custom=null){
+  const root=obj(''), tree=obj(''), regular=obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'), bold=obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+  const stream=(header,bytes)=>[enc.encode('<< '+header+' /Length '+bytes.length+' >>\nstream\n'),bytes,enc.encode('\nendstream')];
+  const marks={};
+- for(const k of (custom?['jersey','cap','polos','shirts','hats']:['jersey','cap']))if(images[k]){
++ for(const k of (custom?['jersey','cap','jerseys','polos','shirts','hats']:['jersey','cap']))if(images[k]){
+   const {bytes,width,height}=images[k];
+   if(!(bytes instanceof Uint8Array)||bytes[0]!==255||bytes[1]!==216||!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1)throw new Error('Invalid JPEG artwork.');
+   marks[k]={...images[k],ref:obj(stream('/Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Width '+width+' /Height '+height,bytes))};
+diff --git a/tests/athena-proof-link.test.mjs b/tests/athena-proof-link.test.mjs
+index c6c35f0..ad5dab8 100644
+--- a/tests/athena-proof-link.test.mjs
++++ b/tests/athena-proof-link.test.mjs
+@@ -43,7 +43,8 @@ test('the exact approved teamwear revision carries reviewed specifications but n
+  assert.ok(!JSON.stringify(scope).includes('75000'));
+  const img={width:200,height:200,bytes:await readFile(new URL('../dist/art/campaign/apex-portfolio.jpg',import.meta.url))};
+  const pdf=Buffer.from(apparelProof(scope,{jerseys:img})).toString('latin1');
+- for(const text of ['Color: Royal blue','Trim: Team-color trim','Logo finish: Flat embroidery','Closure: Hook-and-loop'])assert.ok(pdf.includes(text),text);
++ for(const text of ['/Subtype /Image','/jerseys Do','Color: Royal blue','Trim: Team-color trim','Logo finish: Flat embroidery','Closure: Hook-and-loop'])assert.ok(pdf.includes(text),text);
++ assert.ok(!pdf.includes('/hats Do'));
+  assert.throws(()=>proofScope([{id,athenaRun:{draft:run.document}}],{id,revision:1}),/not available/);
+  const bad=prepareRun({raw:{...raw,capFinish:'unverified',jerseyColor:'<markup>'},id,now});
+  assert.deepEqual(bad.issueFields,['jerseyColor','capFinish']);
+diff --git a/tests/job-artwork-store.test.mjs b/tests/job-artwork-store.test.mjs
+new file mode 100644
+index 0000000..b9e8e45
+--- /dev/null
++++ b/tests/job-artwork-store.test.mjs
+@@ -0,0 +1,31 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {mergeJobArtwork,prepareJobArtwork,readJobArtwork} from '../dist/job-artwork-store.mjs';
++const a='NA-11223344',b='NA-55667788';
++const asset=(key,size=3)=>({key,name:key,blob:new Blob([new Uint8Array(size)],{type:'image/png'})});
++test('artwork stays on its job and existing items are not replaced',()=>{
++ const original=mergeJobArtwork([],a,[asset('first')]);
++ assert.equal(original.size,3);
++ const unrelated=mergeJobArtwork([original],b,[asset('second')]);
++ assert.deepEqual(unrelated.images.map(x=>x.key),['second']);
++ const next=mergeJobArtwork([original,unrelated],a,[asset('first',6),asset('third')]);
++ assert.deepEqual(next.images.map(x=>x.key),['first','third']);
++ assert.equal(next.size,6);
++ assert.equal(original.images.length,1);
++ assert.throws(()=>mergeJobArtwork([], 'NA-other', []),/Invalid/);
++});
++test('enforces file count and browser storage without evicting older jobs',()=>{
++ assert.throws(()=>mergeJobArtwork([],a,Array.from({length:5},(_,n)=>asset(String(n)))),/maximum/);
++ assert.throws(()=>mergeJobArtwork([{id:b,images:[],size:60*1024*1024}],a,[asset('new')]),/full/);
++ assert.throws(()=>mergeJobArtwork(Array.from({length:20},(_,n)=>({id:String(n),images:[],size:0})),a,[asset('new')]),/full/);
++});
++test('validated bytes dedupe, bad files are reported and limits stay explicit',async()=>{
++ const files=[new File(['image'],'one.png',{type:'image/png'}),new File(['image'],'copy.png',{type:'image/png'}),new File(['bad'],'hostile.png',{type:'image/png'})];
++ const out=await prepareJobArtwork(files,async file=>{
++  if(file.name==='hostile.png')throw Error('Bad format');
++  return file;
++ });
++ assert.equal(out.ready.length,1);assert.equal(out.ready[0].name,'one.png');
++ assert.deepEqual(out.errors,['Bad format']);
++ await assert.rejects(()=>readJobArtwork('other'),/Invalid/);
++});

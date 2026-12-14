@@ -1,0 +1,192 @@
+diff --git a/dist/canvas.html b/dist/canvas.html
+index 2464f9a..97fd73e 100644
+--- a/dist/canvas.html
++++ b/dist/canvas.html
+@@ -1,6 +1,12 @@
+-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Creative Canvas | AuthorityOS</title><link rel="stylesheet" href="./console.css"><link rel="stylesheet" href="./canvas.css"><link rel="stylesheet" href="./modern-theme.css"><script src="./theme-init.js"></script><link rel="stylesheet" href="./page-finish.css"><link rel="stylesheet" href="./obsidian-rail.css"><link rel="stylesheet" href="./studio-focus.css"><link rel="stylesheet" href="./canvas-art-room.css"></head>
++<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Creative Canvas | AuthorityOS</title><link rel="stylesheet" href="./console.css"><link rel="stylesheet" href="./canvas.css"><link rel="stylesheet" href="./modern-theme.css"><script src="./theme-init.js"></script><link rel="stylesheet" href="./page-finish.css"><link rel="stylesheet" href="./obsidian-rail.css"><link rel="stylesheet" href="./studio-focus.css"><link rel="stylesheet" href="./canvas-art-room.css"><link rel="stylesheet" href="./quote-look.css"></head>
+ <body data-studio-page="canvas"><div class="console-bar"><a class="console-brand" href="./index.html"><img src="./art/winged-mark.webp" alt="">AUTHORITYOS</a><nav class="console-nav" aria-label="Operations Studio"><a href="./index.html">Command Center</a><a href="./style-lab.html">Style Lab</a><a href="./archive.html">Design Archive</a><a aria-current="page" href="./canvas.html">Creative Canvas</a><a href="./svg-review.html">Vector Proof Review</a></nav></div>
+ <main class="na-art-room"><div class="na-art-title"><div><p> NINE AUTHORITY / ARTWORK STUDIO </p><h1>Creative Canvas</h1><p>Keep the original. Compare the next version.</p></div><a href="./archive.html">Open design archive</a></div>
++<details id="apparel-proof-image" class="card na-art-tools"><summary>Build an apparel proof image</summary>
++<section aria-labelledby="look-title" class="na-quote-look"><h2 id="look-title">Apparel proof image</h2><p>Present finished mockups in a clean Nine Authority layout. Your original artwork and colors stay intact. Nothing is uploaded.</p>
++<form id="look-form"><div class="look-fields"><label>Design name<input id="look-name" maxlength="60" placeholder="Practice jersey"></label><label>Layout<select id="look-layout"><option value="pair">Front &amp; back</option><option value="four">Four-view strip + optional cap</option></select></label>
++<label id="look-first-label"><span id="look-first-text">Front mockup</span><input id="look-first" type="file" accept="image/png,image/jpeg,image/webp"></label><label id="look-back-label">Back mockup<input id="look-back" type="file" accept="image/png,image/jpeg,image/webp"></label><label id="look-cap-label" hidden>Cap mockup (optional)<input id="look-cap" type="file" accept="image/png,image/jpeg,image/webp" disabled></label></div>
++<div class="canvas-tools"><button type="submit">Build proof image</button><button type="button" class="secondary" id="look-sample">Try with sample artwork</button><button type="button" id="look-export" disabled>Download proof PNG</button></div></form>
++<p id="look-status" role="status">Choose your existing mockups, or try the sample.</p><canvas id="look-preview" hidden role="img" aria-label="Apparel proof image preview"></canvas></section></details>
+ <div class="canvas-layout"><section class="card na-art-stage" aria-labelledby="canvas-heading"><h2 id="canvas-heading">Compare artwork</h2><p class="canvas-muted">Your files stay in this browser.</p>
+ <div class="canvas-tools"><button type="button" id="canvas-demo">Try sample comparison</button><button type="button" class="secondary" id="canvas-side">Side by side</button><button type="button" class="secondary" id="canvas-wipe" disabled>Before / after slider</button><button type="button" class="secondary" id="canvas-gif" hidden disabled>Download comparison GIF</button></div>
+ <div id="canvas-empty" class="canvas-empty na-art-empty"><div><small>ORIGINAL / REVISION</small><strong>See what changed.</strong><p>Load a sample comparison or drop in your own artwork.</p></div></div>
+@@ -23,4 +29,4 @@
+ <div class="edit-layout"><div><fieldset id="edit-settings"><legend>Adjust the selected image</legend><div class="edit-fields"><label>Trim left (px)<input id="edit-left" type="number" min="0" value="0"></label><label>Trim top (px)<input id="edit-top" type="number" min="0" value="0"></label><label>Trim right (px)<input id="edit-right" type="number" min="0" value="0"></label><label>Trim bottom (px)<input id="edit-bottom" type="number" min="0" value="0"></label><label>Rotation<select id="edit-rotation"><option value="0">None</option><option value="90">90° clockwise</option><option value="180">180°</option><option value="270">90° counterclockwise</option></select></label><label class="edit-check"><input id="edit-flip" type="checkbox">Flip horizontally</label></div><div class="edit-fields"><label>Brightness<input id="edit-brightness" type="range" min="-100" max="100" value="0"></label><label>Contrast<input id="edit-contrast" type="range" min="-100" max="100" value="0"></label><label>Saturation<input id="edit-saturation" type="range" min="-100" max="100" value="0"></label><label>Clear faint edges (%)<input id="edit-alpha" type="number" min="0" max="95" value="0"></label></div><button type="button" id="edit-apply" disabled>Preview edit</button></fieldset></div>
+ <div><canvas id="edit-image" class="edit-canvas" hidden aria-label="Edited artwork preview"></canvas><p id="edit-status" role="status">Load or select an image in Creative Canvas.</p><div class="edit-fields"><label>Print width (inches)<input id="edit-inches" type="number" min=".0001" step=".0001"></label><label>Requested target PPI<select id="edit-target"><option>600</option><option>300</option><option>1200</option></select></label></div>
+ <p id="edit-quality" role="status"></p><div class="canvas-tools"><button type="button" class="secondary" id="edit-fit">Fit width to target PPI</button><button type="button" id="edit-download" disabled>Download high-resolution PNG</button><button type="button" class="secondary" id="edit-keep" disabled>Keep as a new canvas version</button></div></div></div>
+-</section></details></main><script type="module" src="./canvas-ui.mjs"></script><script type="module" src="./command-shell.mjs"></script></body></html>
++</section></details></main><script type="module" src="./canvas-ui.mjs"></script><script type="module" src="./command-shell.mjs"></script><script type="module" src="./quote-look-ui.mjs"></script></body></html>
+diff --git a/dist/quote-look-core.mjs b/dist/quote-look-core.mjs
+new file mode 100644
+index 0000000..e34b7fa
+--- /dev/null
++++ b/dist/quote-look-core.mjs
+@@ -0,0 +1,38 @@
++export const width=2160,height=1280;
++const supported=new Set(['image/png','image/jpeg','image/webp']);
++export const maxFile=8*1024*1024;
++export function fileProblem(file){
++ return !file?'Choose a mockup first.':!supported.has(file.type)?'Use PNG, JPEG, or WebP.':file.size<1||file.size>maxFile?'Choose a mockup under 8 MB.':'';
++}
++export function fit(w,h,{x,y,width,height}){
++ if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)throw Error('The image could not be sized.');
++ const factor=Math.min(width/w,height/h);
++ return {x:x+(width-w*factor)/2,y:y+(height-h*factor)/2,width:w*factor,height:h*factor};
++}
++export function boardSlots(mode,cap=false){
++ if(mode==='pair')return [{name:'FRONT',x:110,y:375,width:957,height:655},{name:'BACK',x:1092,y:375,width:957,height:655}];
++ if(mode==='four')return [{name:'RIGHT  /  FRONT  /  BACK  /  LEFT',x:110,y:375,width:cap?1465:1940,height:655},...(cap?[{name:'CAP MOCKUP',x:1602,y:375,width:447,height:655}]:[])];
++ throw Error('Choose a supported proof layout.');
++}
++export const titleOf=(v)=>String(v??'').trim().slice(0,60)||'Apparel proof';
++export const outputName=v=>titleOf(v).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'apparel-proof';
++export function drawBoard(ctx,{mode,name,images}){
++ const slots=boardSlots(mode,mode==='four'&&images.length===2);
++ if(slots.length!==images.length)throw Error('Add all required mockup views.');
++ const box=(x,y,w,h,r,col)=>{ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()};
++ const word=(v,x,y,size,color,bold=false,max)=>{ctx.fillStyle=color;ctx.font=(bold?'700 ':'400 ')+size+'px system-ui,sans-serif';if(max)ctx.fillText(v,x,y,max);else ctx.fillText(v,x,y)};
++ const paper='#f2f5f8',ink='#121b2e';
++ box(0,0,width,height,0,paper);box(0,0,width,230,0,'#111928');box(0,230,width,6,0,'#7bbcff');
++ word('NINE AUTHORITY CO.  /  TEAMWEAR',84,92,26,'#a6d5ff',true);
++ word(titleOf(name),82,184,76,'#ffffff',true,1680);
++ word('APPAREL DESIGN RENDITION',84,315,26,ink,true);
++ box(80,345,2000,775,32,'#e2eaf3');
++ slots.forEach((s,i)=>{
++  box(s.x,s.y,s.width,s.height,22,'#ffffff');
++  const img=images[i],g=fit(img.width,img.height,{x:s.x+18,y:s.y+18,width:s.width-36,height:s.height-36});
++  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
++  ctx.drawImage(img,g.x,g.y,g.width,g.height);
++  word(s.name,s.x,1085,24,ink,true,s.width);
++ });
++ word('DESIGN REVIEW  /  NOT FOR PRODUCTION',84,1204,24,'#42506a',true);
++}
+diff --git a/dist/quote-look-samples.mjs b/dist/quote-look-samples.mjs
+new file mode 100644
+index 0000000..0c9904b
+--- /dev/null
++++ b/dist/quote-look-samples.mjs
+@@ -0,0 +1,5 @@
++// Original fictional art. No client artwork or prices are bundled.
++const shape='M146 62 206 41Q245 67 284 41L345 62Q374 74 394 106L454 181 391 226 353 190 357 414Q245 458 133 414L137 190 99 226 36 181 96 106Q115 74 146 62Z';
++export function sampleLook(back){
++ return new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="490" height="465" viewBox="0 0 490 465"><defs><linearGradient id="cloth"><stop stop-color="#162a69"/><stop offset=".48" stop-color="#315abe"/><stop offset="1" stop-color="#192f74"/></linearGradient><linearGradient id="shine" x2="0" y2="1"><stop stop-color="#a5cafa" stop-opacity=".52"/><stop offset="1" stop-color="#466ac7" stop-opacity="0"/></linearGradient><pattern id="knit" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 1h4" opacity=".10" stroke="#e6f3ff" stroke-width=".7"/></pattern><clipPath id="body"><path d="${shape}"/></clipPath></defs><ellipse cx="245" cy="438" rx="119" ry="9" fill="#1d3768" opacity=".13"/><path d="${shape}" fill="url(#cloth)" stroke="#16234f" stroke-width="3"/><g clip-path="url(#body)"><path d="${shape}" fill="url(#knit)"/><path d="M134 238q69 38 152 22l70-25q-62 41-118 40-56-1-104-28zm0 119q48 25 104 27 69 1 129-31l-8 14q-61 31-121 28-68-3-104-30z" fill="url(#shine)" opacity=".54"/><path d="M93 104q36 23 44 86m260-86q-39 28-44 86M137 405q108 41 218 0" fill="none" stroke="#132452" stroke-width="2" opacity=".8"/><path d="M40 175l63 45m347-45-61 44" fill="none" stroke="#e4efff" stroke-width="7"/></g><path d="M204 43q41 26 82 0m-78 2q37 ${back?'30':'61'} 74 0" fill="none" stroke="#e4efff" stroke-width="6"/><text x="245" y="${back?130:153}" font-family="sans-serif" text-anchor="middle" font-weight="bold" font-size="${back?21:29}" fill="#f2f7ff">${back?'NINE AUTHORITY':'PRACTICE CLUB'}</text><text x="${back?245:304}" y="${back?282:215}" font-family="sans-serif" text-anchor="middle" font-weight="bold" font-size="${back?124:48}" fill="#f2f7ff">09</text></svg>`],{type:'image/svg+xml'});
++}
+diff --git a/dist/quote-look-ui.mjs b/dist/quote-look-ui.mjs
+new file mode 100644
+index 0000000..764d2ca
+--- /dev/null
++++ b/dist/quote-look-ui.mjs
+@@ -0,0 +1,63 @@
++import {width,height,boardSlots,drawBoard,fileProblem,outputName} from './quote-look-core.mjs';
++import {sampleLook} from './quote-look-samples.mjs';
++const find=id=>document.getElementById('look-'+id);
++const form=find('form'),name=find('name'),layout=find('layout'),first=find('first'),back=find('back'),cap=find('cap');
++const preview=find('preview'),sample=find('sample'),dl=find('export'),status=find('status');
++let sequence=0,lastName=null;
++function invalidate(){
++ sequence++;lastName=null;preview.hidden=true;dl.disabled=true;
++ status.textContent='Build a new proof image to see your changes.';
++}
++function configure(){
++ const four=layout.value==='four';
++ find('first-text').textContent=four?'Four-view jersey strip':'Front mockup';
++ find('back-label').hidden=four;back.disabled=four;
++ find('cap-label').hidden=!four;cap.disabled=!four;
++}
++async function build(useSample){
++ invalidate();const run=sequence;configure();
++ if(useSample){layout.value='pair';name.value='Fictional practice jersey';first.value=back.value=cap.value='';configure()}
++ const mode=layout.value,designName=name.value;
++ const files=useSample?[sampleLook(false),sampleLook(true)]:mode==='pair'?[first.files[0],back.files[0]]:[first.files[0],...(cap.files[0]?[cap.files[0]]:[])];
++ if(!useSample){
++  const issue=files.map(fileProblem).find(Boolean);
++  if(issue){status.textContent=issue;return}
++ }
++ const images=[];
++ try{
++  status.textContent='Preparing your proof…';
++  for(const file of files){
++   // Decode locally; browser-native orientation and original placement are preserved.
++   const bitmap=await createImageBitmap(file).catch(async()=>{
++    if(!useSample)throw Error('These image bytes could not be opened.');
++    const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();return img}finally{URL.revokeObjectURL(url)}
++   });
++   images.push(bitmap);
++   if(run!==sequence)return;
++   if(bitmap.width*bitmap.height>24000000)throw Error('Use images under 24 megapixels.');
++  }
++  preview.width=width;preview.height=height;
++  const ctx=preview.getContext('2d');if(!ctx)throw Error('This browser cannot build the preview.');
++  drawBoard(ctx,{mode,name:designName,images});
++  const slots=boardSlots(mode,mode==='four'&&images.length===2);
++  const small=images.some((img,i)=>Math.min((slots[i].width-36)/img.width,(slots[i].height-36)/img.height)>1.2);
++  lastName=designName;
++  preview.hidden=false;dl.disabled=false;
++  status.textContent=useSample?'Fictional sample ready. Use your approved artwork for a client proof.':small?'Preview ready. Some source images are small; enlarging them does not add detail.':'Proof ready. Review the views and colors before sharing.';
++ }catch(error){if(run===sequence)status.textContent=error?.message||'The image could not be rendered.'}
++ finally{images.forEach(img=>img.close?.())}
++}
++form.addEventListener('submit',e=>{e.preventDefault();void build(false)});
++sample.addEventListener('click',()=>void build(true));
++layout.addEventListener('change',()=>{first.value=back.value=cap.value='';configure();invalidate()});
++for(const field of [name,first,back,cap])field.addEventListener('input',invalidate);
++dl.addEventListener('click',()=>{
++ const run=sequence,label=lastName;if(label===null||preview.hidden)return;
++ preview.toBlob(blob=>{
++  if(run!==sequence)return;
++  if(!blob){status.textContent='PNG export failed. Try building the proof again.';return}
++  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=outputName(label)+'-proof.png';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);
++  status.textContent='Proof PNG exported. The original mockups are unchanged.';
++ },'image/png');
++});
++configure();
+diff --git a/dist/quote-look.css b/dist/quote-look.css
+new file mode 100644
+index 0000000..542b18b
+--- /dev/null
++++ b/dist/quote-look.css
+@@ -0,0 +1,8 @@
++.na-quote-look{padding:.25rem .25rem .65rem;min-width:0}
++.na-quote-look h2{margin-top:.65rem}.na-quote-look p{max-width:68ch;line-height:1.6}
++.look-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:1rem 0}
++.look-fields label{display:grid;gap:.25rem;min-width:0}.look-fields label[hidden]{display:none}
++.look-fields input,.look-fields select{width:100%;min-width:0;box-sizing:border-box}
++#look-preview{width:min(100%,850px);height:auto;border-radius:.65rem;border:1px solid #6889b6}
++#look-preview[hidden]{display:none}
++@media(max-width:620px){.look-fields{grid-template-columns:1fr}.na-quote-look .canvas-tools button{white-space:normal}}
+diff --git a/tests/quote-look.test.mjs b/tests/quote-look.test.mjs
+new file mode 100644
+index 0000000..59b2ec8
+--- /dev/null
++++ b/tests/quote-look.test.mjs
+@@ -0,0 +1,24 @@
++import {test} from 'node:test';
++import assert from 'node:assert/strict';
++import {boardSlots,drawBoard,fit,fileProblem,outputName,width,height} from '../dist/quote-look-core.mjs';
++test('all board modes fit source images without stretching or cropping',()=>{
++ for(const slots of [boardSlots('pair'),boardSlots('four'),boardSlots('four',true)])for(const s of slots){
++  const f=fit(2172,724,s);
++  assert.equal(Math.round(f.width/f.height),3);assert.ok(f.x>=s.x&&f.y>=s.y&&f.width<=s.width&&f.height<=s.height);
++  assert.ok(s.x+s.width<=width&&s.y+s.height<=height);
++ }
++});
++test('PNG/JPEG/WebP limits apply and unsupported input fails safely',()=>{
++ assert.equal(fileProblem({type:'image/png',size:8096}),'');assert.ok(fileProblem({type:'image/svg+xml',size:30}));
++ assert.ok(fileProblem({type:'image/jpeg',size:9000000}));assert.ok(fileProblem(null));
++ assert.equal(outputName(' Café / #09 '),'cafe-09');
++});
++test('draws a complete two-up board with untouched source images, labels and a review-only footer',()=>{
++ const texts=[],inputs=[];
++ const ctx={beginPath(){},roundRect(){},fill(){},fillText(s){texts.push(s)},drawImage(im){inputs.push(im)}};
++ const images=[{width:200,height:300},{width:400,height:500}];
++ drawBoard(ctx,{mode:'pair',name:'Blue sample',images});
++ assert.deepEqual(inputs,images);assert.ok(texts.includes('Blue sample'));assert.ok(texts.includes('FRONT')&&texts.includes('BACK'));
++ assert.ok(texts.includes('DESIGN REVIEW  /  NOT FOR PRODUCTION'));
++ assert.throws(()=>drawBoard(ctx,{mode:'pair',name:'No back',images:images.slice(0,1)}));
++});
